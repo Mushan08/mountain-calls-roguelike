@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>When the Mountain Calls — an ASCII roguelike</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0b0e14; color: #d7e0ea;
+    font-family: "DejaVu Sans Mono", "Courier New", monospace; }
+  #app { display: flex; height: 100vh; }
+  #left { flex: 1 1 auto; display: flex; flex-direction: column; min-width: 0; }
+  #mapwrap { flex: 1 1 auto; display: flex; align-items: center; justify-content: center;
+    background: #070a10; padding: 8px; }
+  canvas#map { background: #0d1117; border: 2px solid #2b3a4a; border-radius: 6px; }
+  #log { height: 116px; overflow: hidden; padding: 7px 14px; background: #0d1219;
+    border-top: 2px solid #2b3a4a; font-size: 14px; line-height: 1.4; }
+  #legendbar { padding: 6px 14px 8px; background: #0d1219; border-top: 1px solid #26313f;
+    font-size: 12.5px; line-height: 1.5; color: #a9b7c6; }
+  #log .warn { color: #ffb454; } #log .good { color: #7ee787; }
+  #log .bad { color: #ff7b72; } #log .dim { color: #8b98a9; }
+  #panel { width: 380px; flex: 0 0 380px; background: #10161f; border-left: 2px solid #2b3a4a;
+    padding: 10px 14px; overflow-y: auto; font-size: 13.5px; line-height: 1.34; }
+  #panel h1 { font-size: 19px; margin: 0 0 1px; color: #f0c674; letter-spacing: 1px; }
+  #panel .sub { color: #8b98a9; font-size: 11.5px; margin-bottom: 6px; }
+  #panel h2 { font-size: 12px; color: #79c0ff; margin: 6px 0 2px; letter-spacing: 2px;
+    border-bottom: 1px solid #26313f; padding-bottom: 2px; }
+  .kv { display: flex; justify-content: space-between; }
+  .kv b { color: #fff; }
+  #hpbar { height: 10px; background: #26313f; border-radius: 3px; overflow: hidden; margin: 2px 0 1px; }
+  #hpfill { height: 100%; background: #3fb950; width: 100%; }
+  .quest { background: #1a2233; border: 1px solid #35507a; border-radius: 6px; padding: 6px 9px; }
+  .quest .qt { color: #f0c674; font-weight: bold; font-size: 15px; }
+  .clue { background: #14261a; border: 1px solid #2f6b3f; border-radius: 6px; padding: 6px 9px; }
+  .clue .ct { color: #7ee787; font-weight: bold; }
+  .storm { background: #2a1a2e; border: 1px solid #8b5cf6; border-radius: 6px; padding: 8px 10px; }
+  .storm .st { color: #c4b5fd; font-weight: bold; }
+  .gearitem { display: flex; justify-content: space-between; padding: 1px 0; font-size: 12.5px; }
+  .gearitem .have, .gearitem .miss { white-space: nowrap; margin-left: 8px; }
+  .gearitem .have { color: #7ee787; } .gearitem .miss { color: #5b6b7d; }
+  .intent { background: #2e1a14; border: 1px solid #b45309; border-radius: 6px; padding: 8px 10px; }
+  .intent .it { color: #ffb454; font-weight: bold; }
+  .keys { color: #a9b7c6; font-size: 12.5px; line-height: 1.45; }
+  .keys b { color: #fff; background: #26313f; border-radius: 3px; padding: 0 5px; }
+  #overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(4,6,10,.88); z-index: 5; }
+  #overlay .card { max-width: 640px; background: #10161f; border: 2px solid #f0c674; border-radius: 10px;
+    padding: 26px 32px; text-align: center; }
+  #overlay h2 { color: #f0c674; font-size: 30px; margin: 0 0 10px; }
+  #overlay .stats { text-align: left; margin: 14px auto; display: inline-block; font-size: 16px; line-height: 1.7; }
+  #overlay input { font: inherit; font-size: 17px; padding: 7px 10px; border-radius: 5px;
+    border: 1px solid #35507a; background: #0d1219; color: #fff; width: 240px; text-align: center; }
+  #overlay button { font: inherit; font-size: 16px; padding: 8px 18px; margin-left: 8px; border-radius: 5px;
+    border: 1px solid #f0c674; background: #f0c674; color: #14100a; cursor: pointer; font-weight: bold; }
+  .credits { color: #8b98a9; font-size: 12.5px; margin-top: 14px; border-top: 1px solid #26313f; padding-top: 8px; }
+  .seedrow { display: flex; gap: 6px; margin-top: 6px; }
+  .seedrow input { flex: 1; font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 5px;
+    border: 1px solid #35507a; background: #0d1219; color: #fff; min-width: 0; }
+  .seedrow button { font: inherit; font-size: 14px; padding: 5px 12px; border-radius: 5px;
+    border: 1px solid #f0c674; background: #f0c674; color: #14100a; cursor: pointer; font-weight: bold; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="left">
+    <div id="mapwrap"><canvas id="map" width="880" height="560"
+      aria-label="ASCII map of the mountain pass. Move with arrow keys or WASD."></canvas></div>
+    <div id="log" aria-live="polite"></div>
+    <div id="legendbar"><span id="p-legend"></span><br>
+      <span style="color:#8b98a9">Art: all glyphs drawn in original ASCII/CSS by the maker — no borrowed art. Original code, no libraries.</span></div>
+  </div>
+  <aside id="panel">
+    <h1>WHEN THE MOUNTAIN CALLS</h1>
+    <div class="sub">original ASCII roguelike &middot; 9 regions &middot; death ends the run</div>
+    <div class="kv"><span>Seed</span><b id="p-seed">-</b></div>
+    <div class="seedrow"><input id="seed-in" placeholder="type a seed, Enter = new run"><button id="seed-go">Go</button></div>
+    <div class="kv"><span>Region</span><b id="p-region">-</b></div>
+    <div class="kv"><span>Turn</span><b id="p-turn">0</b></div>
+    <h2>ADVENTURER @</h2>
+    <div class="kv"><span>Health</span><b id="p-hp">-</b></div>
+    <div id="hpbar"><div id="hpfill"></div></div>
+    <div class="kv"><span>Stamina</span><b id="p-stam">-</b></div>
+    <div class="kv"><span>State</span><b id="p-state" style="font-size:12.5px">climbing</b></div>
+    <h2>THE SEED'S ONE QUEST</h2>
+    <div class="quest"><span class="qt" id="p-quest-t">-</span><br><span id="p-quest">-</span></div>
+    <h2>TRUE CLUE</h2>
+    <div class="clue"><span class="ct">&#10022; </span><span id="p-clue">-</span></div>
+    <div id="p-storm"></div>
+    <h2>ENEMY INTENT — YOUR CHOICE</h2>
+    <div id="p-intent"><span style="color:#8b98a9">No enemy is winding up. Explore.</span></div>
+    <h2>GEAR — OPENS THE WAY</h2>
+    <div id="p-gear"></div>
+    <h2>HOW TO PLAY</h2>
+    <div class="keys">
+      <b>Arrows/WASD</b> move &middot; <b>Space</b> wait &middot; <b>B</b> brace &middot; <b>G</b> grab &middot; <b>L</b> lantern &middot; <b>R</b> restart<br>
+      <span style="color:#ffb454">! + lit tiles</span> = next attack: step aside, brace, strike first, use ground.
+    </div>
+    <div class="credits">Art: all glyphs drawn in original ASCII/CSS by the maker — no borrowed art. Original code, no libraries.</div>
+  </aside>
+</div>
+<div id="overlay"><div class="card" id="overlay-card"></div></div>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
